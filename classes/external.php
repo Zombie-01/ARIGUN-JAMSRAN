@@ -1179,6 +1179,127 @@ class external extends external_api {
     }
 
     /**
+     * Parameters of push_speaking.
+     *
+     * @return external_function_parameters
+     */
+    public static function push_speaking_parameters(): external_function_parameters {
+        return new external_function_parameters([
+            'courseid' => new external_value(PARAM_INT, 'Target course id'),
+            'sectionid' => new external_value(PARAM_INT, 'Existing course_sections.id, 0 to create one', VALUE_DEFAULT, 0),
+            'sectionname' => new external_value(PARAM_TEXT, 'Name of a section this call creates', VALUE_DEFAULT, ''),
+            'assigncmid' => new external_value(PARAM_INT, 'Existing speaking assignment cmid, 0 to create', VALUE_DEFAULT, 0),
+            'name' => new external_value(PARAM_TEXT, 'Assignment name'),
+            'intro' => new external_value(PARAM_RAW, 'Task the student answers aloud, HTML', VALUE_DEFAULT, ''),
+            'maxgrade' => new external_value(PARAM_INT, 'Maximum grade', VALUE_DEFAULT, 100),
+            'duedate' => new external_value(PARAM_INT, 'Unix time, 0 for none', VALUE_DEFAULT, 0),
+        ]);
+    }
+
+    /**
+     * Return structure of push_speaking.
+     *
+     * @return external_single_structure
+     */
+    public static function push_speaking_returns(): external_single_structure {
+        return new external_single_structure([
+            'assigncmid' => new external_value(PARAM_INT, 'Assignment cmid'),
+            'assignid' => new external_value(PARAM_INT, 'Assignment instance id, for mod_assign_get_submissions'),
+            'sectionid' => new external_value(PARAM_INT, 'Section the assignment sits in'),
+            'created' => new external_value(PARAM_BOOL, 'A new assignment was made'),
+            'warnings' => new external_warnings(),
+        ]);
+    }
+
+    /**
+     * Create or update an assignment that takes one audio recording as its submission.
+     *
+     * Students record or upload audio in Moodle; the external system reads the submissions and
+     * writes the grades back through the core assignment functions of this service.
+     *
+     * @param int $courseid course id
+     * @param int $sectionid section id or 0
+     * @param string $sectionname name of a new section
+     * @param int $assigncmid existing assignment cmid or 0
+     * @param string $name assignment name
+     * @param string $intro task description
+     * @param int $maxgrade maximum grade
+     * @param int $duedate due date
+     * @return array
+     */
+    public static function push_speaking(
+        $courseid,
+        $sectionid = 0,
+        $sectionname = '',
+        $assigncmid = 0,
+        $name = '',
+        $intro = '',
+        $maxgrade = 100,
+        $duedate = 0
+    ) {
+        global $CFG, $DB;
+        require_once($CFG->dirroot . '/course/lib.php');
+
+        $params = self::validate_parameters(self::push_speaking_parameters(), [
+            'courseid' => $courseid, 'sectionid' => $sectionid, 'sectionname' => $sectionname,
+            'assigncmid' => $assigncmid, 'name' => $name, 'intro' => $intro, 'maxgrade' => $maxgrade,
+            'duedate' => $duedate,
+        ]);
+
+        $course = get_course($params['courseid']);
+        $context = context_course::instance($course->id);
+        self::validate_context($context);
+        require_capability('moodle/course:manageactivities', $context);
+
+        $section = $params['sectionid']
+            ? $DB->get_record('course_sections', ['id' => $params['sectionid'], 'course' => $course->id])
+            : false;
+        $intro = clean_text($params['intro'], FORMAT_HTML);
+        $warnings = [];
+        $existing = self::owned($course, $params['assigncmid'], 'assign', $warnings);
+
+        if ($existing) {
+            require_capability('moodle/course:manageactivities', context_module::instance($existing->id));
+            modules::update_assign($existing, $course, $params['name'], $intro);
+            return [
+                'assigncmid' => (int)$existing->id, 'assignid' => (int)$existing->instance,
+                'sectionid' => (int)$existing->section, 'created' => false, 'warnings' => $warnings,
+            ];
+        }
+
+        require_capability('mod/assign:addinstance', $context);
+        if (!\core\plugininfo\mod::get_enabled_plugin('assign') || !course_allowed_module($course, 'assign')) {
+            throw new moodle_exception('moduledisable', 'error', '', 'assign');
+        }
+        if (!$section) {
+            require_capability('moodle/course:update', $context);
+            $section = course_create_section($course->id);
+            if ($params['sectionname'] !== '') {
+                course_update_section($course, $section, ['name' => $params['sectionname']]);
+            }
+        }
+        $data = modules::assign_data($course, (int)$section->section, $params['name'], $intro);
+        // One audio file is the whole submission: recorded in the browser or the Moodle app, or uploaded.
+        $data->assignsubmission_onlinetext_enabled = 0;
+        $data->assignsubmission_file_enabled = 1;
+        $data->assignsubmission_file_maxfiles = 1;
+        $data->assignsubmission_file_filetypes = 'audio';
+        $data->assignfeedback_comments_enabled = 1;
+        $data->submissiondrafts = 0;
+        // A student may record again after a low grade; the new recording is graded again.
+        $data->attemptreopenmethod = 'untilpass';
+        $data->grade = max(1, (int)$params['maxgrade']);
+        $data->duedate = (int)$params['duedate'];
+        $cmid = modules::create($data);
+
+        return [
+            'assigncmid' => $cmid,
+            'assignid' => (int)$DB->get_field('course_modules', 'instance', ['id' => $cmid]),
+            'sectionid' => (int)$section->id, 'created' => true, 'warnings' => $warnings,
+        ];
+    }
+
+    /**
      * An owned module, or null with a warning when the caller sent an id that is not owned.
      *
      * @param stdClass $course the course

@@ -61,6 +61,14 @@ $functions = [
         'capabilities' => 'enrol/manual:enrol, enrol/manual:unenrol, moodle/course:enrolconfig',
         'ajax' => false,
     ],
+    'local_extsync_push_speaking' => [
+        'classname' => 'local_extsync\external',
+        'methodname' => 'push_speaking',
+        'description' => 'Create or update an assignment whose submission is one audio recording.',
+        'type' => 'write',
+        'capabilities' => 'moodle/course:manageactivities, moodle/course:update, mod/assign:addinstance',
+        'ajax' => false,
+    ],
 ];
 
 // This is a new component, so Moodle creates this service fresh and it holds no tokens yet. The
@@ -76,11 +84,15 @@ $services = [
             // The external system's course and section pickers.
             'core_course_search_courses',
             'core_course_get_contents',
+            // Speaking tasks: read the audio submissions and write the AI grade back.
+            'local_extsync_push_speaking',
+            'mod_assign_get_submissions',
+            'mod_assign_save_grade',
         ],
         'restrictedusers' => 1,
         'enabled' => 1,
         'shortname' => 'extsync',
-        'downloadfiles' => 0,
+        'downloadfiles' => 1,
         'uploadfiles' => 0,
     ],
 ];
