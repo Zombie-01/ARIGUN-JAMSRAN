@@ -88,6 +88,11 @@ $services = [
             'local_extsync_push_speaking',
             'mod_assign_get_submissions',
             'mod_assign_save_grade',
+            // Pulling assignment grades back (speaking tasks and lesson homework), matched to students.
+            'mod_assign_get_grades',
+            'mod_assign_get_assignments',
+            'core_course_get_course_module',
+            'core_user_get_users_by_field',
         ],
         'restrictedusers' => 1,
         'enabled' => 1,
