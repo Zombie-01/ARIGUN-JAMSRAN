@@ -43,11 +43,10 @@ final class push_speaking_test extends \advanced_testcase {
 
         $assign = $DB->get_record('assign', ['id' => $first['assignid']], '*', MUST_EXIST);
         $this->assertEquals(50, $assign->grade);
-        $config = $DB->get_records_menu('assign_plugin_config',
-            ['assignment' => $assign->id, 'subtype' => 'assignsubmission', 'plugin' => 'file'], '', 'name, value');
-        $this->assertSame('1', $config['enabled']);
-        $this->assertSame('audio', $config['filetypeslist']);
-        $this->assertSame('1', $config['maxfilesubmissions']);
+        $enabled = fn (string $plugin) => $DB->get_field('assign_plugin_config', 'value',
+            ['assignment' => $assign->id, 'subtype' => 'assignsubmission', 'plugin' => $plugin, 'name' => 'enabled']);
+        $this->assertSame('1', $enabled('onlinetext'));
+        $this->assertSame('0', $enabled('file'));
 
         $second = external_api::clean_returnvalue(external::push_speaking_returns(),
             external::push_speaking($course->id, $first['sectionid'], '', $first['assigncmid'], 'Speaking task 2', 'New task', 50));

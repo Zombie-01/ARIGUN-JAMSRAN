@@ -1279,11 +1279,11 @@ class external extends external_api {
             }
         }
         $data = modules::assign_data($course, (int)$section->section, $params['name'], $intro);
-        // One audio file is the whole submission: recorded in the browser or the Moodle app, or uploaded.
-        $data->assignsubmission_onlinetext_enabled = 0;
-        $data->assignsubmission_file_enabled = 1;
-        $data->assignsubmission_file_maxfiles = 1;
-        $data->assignsubmission_file_filetypes = 'audio';
+        // The student records in the online text editor (TinyMCE "Record audio"); the recording is stored
+        // in the submission's online text file area. No file upload, so nothing to attach by hand.
+        $data->assignsubmission_onlinetext_enabled = 1;
+        $data->assignsubmission_onlinetext_wordlimit_enabled = 0;
+        $data->assignsubmission_file_enabled = 0;
         $data->assignfeedback_comments_enabled = 1;
         $data->submissiondrafts = 0;
         // A student may record again after a low grade; the new recording is graded again.
