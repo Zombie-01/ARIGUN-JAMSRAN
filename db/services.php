@@ -93,6 +93,8 @@ $services = [
             'mod_assign_get_assignments',
             'core_course_get_course_module',
             'core_user_get_users_by_field',
+            // Speaking results: student names and identity (idnumber, email) without site-wide profile rights.
+            'mod_assign_list_participants',
         ],
         'restrictedusers' => 1,
         'enabled' => 1,
