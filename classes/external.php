@@ -575,7 +575,7 @@ class external extends external_api {
                 NULL_ALLOWED
             ),
             'questions' => new external_multiple_structure(new external_single_structure([
-                'ref' => new external_value(PARAM_RAW, 'Question idnumber set by the external system'),
+                'ref' => new external_value(PARAM_RAW, 'Question idnumber set by the external system, empty for a teacher-written question'),
                 'fraction' => new external_value(
                     PARAM_FLOAT,
                     'Score 0..1, null when not graded yet',
@@ -663,10 +663,12 @@ class external extends external_api {
             $questions = [];
             foreach ($attemptobj->get_slots() as $slot) {
                 $qa = $attemptobj->get_question_attempt($slot);
-                $ref = $refs[$qa->get_question_id()] ?? '';
-                if ($ref === '') {
-                    continue; // Not an external question: a teacher may have added it.
+                // Teacher-written questions are reported too, with an empty ref, so the external system can
+                // analyse a whole teacher quiz question by question. Descriptions (no mark) are skipped.
+                if ((float)$qa->get_max_mark() <= 0 || $qa->get_question()->get_type_name() === 'description') {
+                    continue;
                 }
+                $ref = $refs[$qa->get_question_id()] ?? '';
                 $questions[] = [
                     'ref' => $ref,
                     'fraction' => $qa->get_fraction(),
