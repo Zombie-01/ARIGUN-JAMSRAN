@@ -586,6 +586,10 @@ class external extends external_api {
                 'mark' => new external_value(PARAM_FLOAT, 'Mark', VALUE_REQUIRED, null, NULL_ALLOWED),
                 'maxmark' => new external_value(PARAM_FLOAT, 'Maximum mark'),
             ])),
+            // ARIGUN Window Guard (quizaccess_privateexam), when installed: leaving the exam window.
+            'leftcount' => new external_value(PARAM_INT, 'Times the student left the exam window (0 without the guard)'),
+            'awaysecs' => new external_value(PARAM_INT, 'Total seconds away from the exam window'),
+            'guardended' => new external_value(PARAM_BOOL, 'The guard ended the attempt at its limit'),
         ]));
     }
 
@@ -655,6 +659,9 @@ class external extends external_api {
         }
 
         $users = $DB->get_records_list('user', 'id', array_keys($latest), '', 'id, idnumber, username, email');
+        $guard = $DB->get_manager()->table_exists('quizaccess_privateexam_log')
+            ? $DB->get_records_list('quizaccess_privateexam_log', 'attemptid', array_map(fn($a) => $a->id, $latest), '', 'attemptid, switches, awaysecs, timeexceeded')
+            : [];
 
         $out = [];
         foreach ($latest as $userid => $attempt) {
@@ -689,6 +696,9 @@ class external extends external_api {
                 'grade' => $attempt->sumgrades === null ? null
                     : ($sumgrades > 0 ? round(100 * $attempt->sumgrades / $sumgrades, 4) : 0.0),
                 'questions' => $questions,
+                'leftcount' => (int)($guard[$attempt->id]->switches ?? 0),
+                'awaysecs' => (int)($guard[$attempt->id]->awaysecs ?? 0),
+                'guardended' => !empty($guard[$attempt->id]->timeexceeded),
             ];
         }
 
