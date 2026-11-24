@@ -575,6 +575,7 @@ class external extends external_api {
                 NULL_ALLOWED
             ),
             'questions' => new external_multiple_structure(new external_single_structure([
+                'slot' => new external_value(PARAM_INT, 'Quiz slot number, the same question position for every student'),
                 'ref' => new external_value(PARAM_RAW, 'Question idnumber set by the external system, empty for a teacher-written question'),
                 'fraction' => new external_value(
                     PARAM_FLOAT,
@@ -668,7 +669,12 @@ class external extends external_api {
             $attemptobj = \mod_quiz\quiz_attempt::create($attempt->id);
             $refs = self::question_refs($attemptobj, (int)$cm->id);
             $questions = [];
-            foreach ($attemptobj->get_slots() as $slot) {
+            // get_slots() follows the attempt's page layout, which is shuffled per student when the quiz
+            // shuffles questions. Report in slot order, with the slot, so position n is the same question
+            // for every student.
+            $slots = $attemptobj->get_slots();
+            sort($slots);
+            foreach ($slots as $slot) {
                 $qa = $attemptobj->get_question_attempt($slot);
                 // Teacher-written questions are reported too, with an empty ref, so the external system can
                 // analyse a whole teacher quiz question by question. Descriptions (no mark) are skipped.
@@ -677,6 +683,7 @@ class external extends external_api {
                 }
                 $ref = $refs[$qa->get_question_id()] ?? '';
                 $questions[] = [
+                    'slot' => (int)$slot,
                     'ref' => $ref,
                     'fraction' => $qa->get_fraction(),
                     'mark' => $qa->get_mark(),
