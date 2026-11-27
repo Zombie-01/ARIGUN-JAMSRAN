@@ -61,6 +61,15 @@ $functions = [
         'capabilities' => 'enrol/manual:enrol, enrol/manual:unenrol, moodle/course:enrolconfig',
         'ajax' => false,
     ],
+    'local_extsync_restrict_quiz' => [
+        'classname' => 'local_extsync\external',
+        'methodname' => 'restrict_quiz',
+        'description' => 'Open one quiz to the listed students only: enrol them, keep them as a group, restrict the quiz to it.',
+        'type' => 'write',
+        'capabilities' => 'enrol/manual:enrol, moodle/course:enrolconfig, moodle/course:managegroups, '
+            . 'moodle/course:manageactivities',
+        'ajax' => false,
+    ],
     'local_extsync_push_speaking' => [
         'classname' => 'local_extsync\external',
         'methodname' => 'push_speaking',
@@ -81,6 +90,8 @@ $services = [
             'local_extsync_fetch_grades',
             'local_extsync_push_exam',
             'local_extsync_sync_students',
+            // A later competition round: only the students who passed may take the quiz.
+            'local_extsync_restrict_quiz',
             // The external system's course and section pickers.
             'core_course_search_courses',
             'core_course_get_contents',

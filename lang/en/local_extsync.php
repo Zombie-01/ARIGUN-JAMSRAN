@@ -38,6 +38,7 @@ $string['downloadredirect'] = 'Too many redirects while downloading: {$a}';
 $string['downloadtoolarge'] = 'The material file is larger than the maximum material size: {$a}';
 $string['duplicatequestionref'] = 'The questions were not imported: the ID number {$a} is used by more than one question. ID numbers are compared ignoring case and surrounding spaces.';
 $string['emptyexam'] = 'The exam contains no questions.';
+$string['emptyquizlist'] = 'The student list is empty. A quiz open to nobody is never set, so nothing was changed.';
 $string['emptystudentlist'] = 'The student list is empty. An empty list never removes students, so nothing was changed.';
 $string['examhasattempts'] = 'This exam already has {$a} attempt(s), so its questions cannot be replaced. Create a new exam instead.';
 $string['examinprogress'] = 'Another replacement of this exam is still running. Nothing was changed; try again later.';

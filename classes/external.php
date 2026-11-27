@@ -837,7 +837,12 @@ class external extends external_api {
      * @param array $params validated sync_students parameters
      * @return array sync_students result
      */
-    private static function apply_student_list(stdClass $course, context_course $context, array $params): array {
+    private static function apply_student_list(
+        stdClass $course,
+        context_course $context,
+        array $params,
+        ?array &$userids = null
+    ): array {
         global $DB;
 
         $plugin = enrol_get_plugin('manual');
@@ -950,6 +955,7 @@ class external extends external_api {
         foreach ($toremove as $userid) {
             $plugin->unenrol_user($instance, $userid);
         }
+        $userids = array_keys($wanted);
 
         return [
             'enrolled' => $enrolled,
@@ -958,6 +964,169 @@ class external extends external_api {
             'unmatched' => array_map('strval', array_keys($unmatched)),
             'ambiguous' => array_map('strval', array_keys($ambiguous)),
         ];
+    }
+
+    /**
+     * Parameters of restrict_quiz.
+     *
+     * @return external_function_parameters
+     */
+    public static function restrict_quiz_parameters(): external_function_parameters {
+        return new external_function_parameters([
+            'courseid' => new external_value(PARAM_INT, 'Course id'),
+            'quizcmid' => new external_value(PARAM_INT, 'Course module id of the quiz'),
+            'groupname' => new external_value(PARAM_TEXT, 'Name of the group, shown to teachers'),
+            'students' => new external_multiple_structure(new external_single_structure([
+                'idnumber' => new external_value(PARAM_RAW, 'Student ID number', VALUE_DEFAULT, ''),
+                'username' => new external_value(PARAM_RAW, 'Moodle username', VALUE_DEFAULT, ''),
+                'email' => new external_value(PARAM_RAW, 'Email', VALUE_DEFAULT, ''),
+            ]), 'The only students who may take the quiz, at most ' . self::MAX_STUDENTS),
+            'expectedcount' => new external_value(PARAM_INT, 'Number of students sent, to detect a truncated request'),
+        ]);
+    }
+
+    /**
+     * Return structure of restrict_quiz.
+     *
+     * @return external_single_structure
+     */
+    public static function restrict_quiz_returns(): external_single_structure {
+        return new external_single_structure([
+            'groupid' => new external_value(PARAM_INT, 'The quiz group'),
+            'enrolled' => new external_value(PARAM_INT, 'Newly enrolled in the course'),
+            'already' => new external_value(PARAM_INT, 'Already enrolled'),
+            'members' => new external_value(PARAM_INT, 'Members of the quiz group after the request'),
+            'restricted' => new external_value(PARAM_BOOL, 'The group condition was added to the quiz by this request'),
+            'unmatched' => new external_multiple_structure(new external_value(PARAM_RAW, 'Key that matched no Moodle user')),
+            'ambiguous' => new external_multiple_structure(
+                new external_value(PARAM_RAW, 'Key that matched more than one Moodle user')
+            ),
+        ]);
+    }
+
+    /**
+     * Open one quiz to the listed students only, for a later round of a competition.
+     *
+     * The students are enrolled manually (nobody is unenrolled) and become the exact members of a
+     * group this plugin keeps for the quiz (group ID number extsync-quiz-<cmid>). The quiz gets an
+     * access restriction to that group, hidden from other students. The quiz may be a teacher's own
+     * activity, so nothing else of it is changed: the teacher's restrictions stay, the group condition
+     * is only added, and is not added twice. Teachers ignore access restrictions and keep seeing it.
+     *
+     * @param int $courseid course id
+     * @param int $quizcmid quiz course module id
+     * @param string $groupname group name
+     * @param array $students students with idnumber, username and email
+     * @param int $expectedcount number of students the caller sent
+     * @return array
+     */
+    public static function restrict_quiz($courseid, $quizcmid, $groupname, $students, $expectedcount) {
+        global $CFG;
+        require_once($CFG->libdir . '/enrollib.php');
+        require_once($CFG->dirroot . '/group/lib.php');
+
+        $params = self::validate_parameters(self::restrict_quiz_parameters(), [
+            'courseid' => $courseid, 'quizcmid' => $quizcmid, 'groupname' => $groupname,
+            'students' => $students, 'expectedcount' => $expectedcount,
+        ]);
+
+        $course = get_course($params['courseid']);
+        $context = context_course::instance($course->id);
+        self::validate_context($context);
+        $cm = get_coursemodule_from_id('quiz', $params['quizcmid'], $course->id, false, MUST_EXIST);
+        require_capability('enrol/manual:enrol', $context);
+        require_capability('moodle/course:managegroups', $context);
+        require_capability('moodle/course:manageactivities', context_module::instance($cm->id));
+
+        $received = count($params['students']);
+        if ($received > self::MAX_STUDENTS) {
+            throw new moodle_exception('toomanystudents', 'local_extsync', '', self::MAX_STUDENTS);
+        }
+        if ($params['expectedcount'] !== $received) {
+            throw new moodle_exception(
+                'countmismatch',
+                'local_extsync',
+                '',
+                (object)['received' => $received, 'expected' => $params['expectedcount']]
+            );
+        }
+        if ($received === 0) {
+            // An empty group would close the quiz to every student.
+            throw new moodle_exception('emptyquizlist', 'local_extsync');
+        }
+
+        $lock = \core\lock\lock_config::get_lock_factory('local_extsync')
+            ->get_lock('sync_students_' . $course->id, self::LOCK_TIMEOUT);
+        if (!$lock) {
+            throw new moodle_exception('syncinprogress', 'local_extsync');
+        }
+        try {
+            $userids = [];
+            $result = self::apply_student_list($course, $context, $params + ['removemissing' => false], $userids);
+
+            $idnumber = 'extsync-quiz-' . $cm->id;
+            $group = groups_get_group_by_idnumber($course->id, $idnumber);
+            $groupid = $group ? (int)$group->id : (int)groups_create_group((object)[
+                'courseid' => $course->id,
+                'idnumber' => $idnumber,
+                'name' => \core_text::substr(trim($params['groupname']) ?: $cm->name, 0, 254),
+            ]);
+            $members = array_map('intval', array_keys(groups_get_members($groupid, 'u.id')));
+            foreach (array_diff($userids, $members) as $userid) {
+                groups_add_member($groupid, $userid);
+            }
+            foreach (array_diff($members, $userids) as $userid) {
+                groups_remove_member($groupid, $userid);
+            }
+
+            $restricted = self::add_group_condition($cm, $groupid);
+        } finally {
+            $lock->release();
+        }
+
+        return [
+            'groupid' => $groupid,
+            'enrolled' => $result['enrolled'],
+            'already' => $result['already'],
+            'members' => count($userids),
+            'restricted' => $restricted,
+            'unmatched' => $result['unmatched'],
+            'ambiguous' => $result['ambiguous'],
+        ];
+    }
+
+    /**
+     * Add "must be in group" to a module's access restrictions, keeping every condition already there.
+     *
+     * @param stdClass $cm course module
+     * @param int $groupid group id
+     * @return bool whether the condition was added now
+     */
+    private static function add_group_condition(stdClass $cm, int $groupid): bool {
+        global $DB;
+
+        $condition = (object)['type' => 'group', 'id' => $groupid];
+        $tree = $cm->availability ? json_decode($cm->availability) : null;
+        if (!$tree || empty($tree->c)) {
+            $tree = (object)['op' => '&', 'c' => [$condition], 'showc' => [false]];
+        } else if ($tree->op === '&') {
+            foreach ($tree->c as $existing) {
+                if (($existing->type ?? '') === 'group' && (int)($existing->id ?? 0) === $groupid) {
+                    return false;
+                }
+            }
+            $tree->c[] = $condition;
+            $tree->showc[] = false;
+        } else {
+            // An "any of" or "none of" tree keeps its meaning inside an "all of" tree with the group.
+            $show = !isset($tree->show) || $tree->show;
+            unset($tree->show);
+            $tree = (object)['op' => '&', 'c' => [$tree, $condition], 'showc' => [$show, false]];
+        }
+        $DB->set_field('course_modules', 'availability', json_encode($tree), ['id' => $cm->id]);
+        rebuild_course_cache($cm->course, true);
+
+        return true;
     }
 
     /**
