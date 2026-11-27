@@ -94,6 +94,8 @@ $services = [
             'local_extsync_restrict_quiz',
             // The external system's course and section pickers.
             'core_course_search_courses',
+            // Which courses belong to a school: its categories and all their subcategories.
+            'core_course_get_categories',
             'core_course_get_contents',
             // Speaking tasks: read the audio submissions and write the AI grade back.
             'local_extsync_push_speaking',
