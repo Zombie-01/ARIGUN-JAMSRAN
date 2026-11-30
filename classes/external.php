@@ -596,6 +596,7 @@ class external extends external_api {
             'leftcount' => new external_value(PARAM_INT, 'Times the student left the exam window (0 without the guard)'),
             'awaysecs' => new external_value(PARAM_INT, 'Total seconds away from the exam window'),
             'guardended' => new external_value(PARAM_BOOL, 'The guard ended the attempt at its limit'),
+            'guardsignals' => new external_value(PARAM_RAW, 'JSON counts of suspicious actions (Window Guard 1.2+), {} without', VALUE_DEFAULT, '{}'),
         ]));
     }
 
@@ -665,9 +666,13 @@ class external extends external_api {
         }
 
         $users = $DB->get_records_list('user', 'id', array_keys($latest), '', 'id, idnumber, username, email');
-        $guard = $DB->get_manager()->table_exists('quizaccess_privateexam_log')
-            ? $DB->get_records_list('quizaccess_privateexam_log', 'attemptid', array_map(fn($a) => $a->id, $latest), '', 'attemptid, switches, awaysecs, timeexceeded')
-            : [];
+        $dbman = $DB->get_manager();
+        $guard = [];
+        if ($dbman->table_exists('quizaccess_privateexam_log')) {
+            $hassignals = $dbman->field_exists('quizaccess_privateexam_log', 'signals');
+            $guard = $DB->get_records_list('quizaccess_privateexam_log', 'attemptid', array_map(fn($a) => $a->id, $latest), '',
+                'attemptid, switches, awaysecs, timeexceeded' . ($hassignals ? ', signals' : ''));
+        }
 
         $out = [];
         foreach ($latest as $userid => $attempt) {
@@ -725,6 +730,7 @@ class external extends external_api {
                 'leftcount' => (int)($guard[$attempt->id]->switches ?? 0),
                 'awaysecs' => (int)($guard[$attempt->id]->awaysecs ?? 0),
                 'guardended' => !empty($guard[$attempt->id]->timeexceeded),
+                'guardsignals' => (string)($guard[$attempt->id]->signals ?? '') ?: '{}',
             ];
         }
 
