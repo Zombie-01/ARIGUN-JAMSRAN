@@ -586,6 +586,11 @@ class external extends external_api {
                 ),
                 'mark' => new external_value(PARAM_FLOAT, 'Mark', VALUE_REQUIRED, null, NULL_ALLOWED),
                 'maxmark' => new external_value(PARAM_FLOAT, 'Maximum mark'),
+                // Text for grading a hand-graded question (essay, or any question still ungraded) outside Moodle.
+                'qtype' => new external_value(PARAM_ALPHANUMEXT, 'Question type', VALUE_DEFAULT, ''),
+                'questiontext' => new external_value(PARAM_RAW, 'Question text as plain text, hand-graded questions only', VALUE_DEFAULT, ''),
+                'graderinfo' => new external_value(PARAM_RAW, 'Information for graders (essay), plain text', VALUE_DEFAULT, ''),
+                'response' => new external_value(PARAM_RAW, 'Student response as plain text, hand-graded questions only', VALUE_DEFAULT, ''),
             ])),
             // ARIGUN Window Guard (quizaccess_privateexam), when installed: leaving the exam window.
             'leftcount' => new external_value(PARAM_INT, 'Times the student left the exam window (0 without the guard)'),
@@ -682,13 +687,27 @@ class external extends external_api {
                     continue;
                 }
                 $ref = $refs[$qa->get_question_id()] ?? '';
-                $questions[] = [
+                $question = $qa->get_question();
+                $qtype = $question->get_type_name();
+                $row = [
                     'slot' => (int)$slot,
                     'ref' => $ref,
                     'fraction' => $qa->get_fraction(),
                     'mark' => $qa->get_mark(),
                     'maxmark' => (float)$qa->get_max_mark(),
+                    'qtype' => $qtype,
+                    'questiontext' => '',
+                    'graderinfo' => '',
+                    'response' => '',
                 ];
+                if ($qtype === 'essay' || $qa->get_fraction() === null) {
+                    $row['questiontext'] = content_to_text($question->questiontext, $question->questiontextformat);
+                    if (isset($question->graderinfo)) {
+                        $row['graderinfo'] = content_to_text($question->graderinfo, $question->graderinfoformat ?? FORMAT_HTML);
+                    }
+                    $row['response'] = (string)$qa->get_response_summary();
+                }
+                $questions[] = $row;
             }
 
             $user = $users[$userid] ?? null;

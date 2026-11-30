@@ -193,7 +193,7 @@ final class fetch_grades_test extends \advanced_testcase {
             . '<questiontext format="html"><text>Write</text></questiontext><idnumber>essay-1</idnumber>'
             . '<defaultgrade>1</defaultgrade><responseformat>editor</responseformat><responserequired>1</responserequired>'
             . '<responsefieldlines>5</responsefieldlines><attachments>0</attachments>'
-            . '<graderinfo format="html"><text></text></graderinfo><responsetemplate format="html"><text></text></responsetemplate>'
+            . '<graderinfo format="html"><text>Key: water</text></graderinfo><responsetemplate format="html"><text></text></responsetemplate>'
             . '</question></quiz>';
         $cmid = external::push_exam($this->course->id, 0, '', 0, 'Essay exam', '', $xml)['quizcmid'];
         $student = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
@@ -216,6 +216,11 @@ final class fetch_grades_test extends \advanced_testcase {
         $this->assertCount(1, $rows);
         $this->assertNull($rows[0]['grade']);
         $this->assertSame('essay-1', $rows[0]['questions'][0]['ref']);
+        // The text an external grader needs.
+        $this->assertSame('essay', $rows[0]['questions'][0]['qtype']);
+        $this->assertSame('Write', trim($rows[0]['questions'][0]['questiontext']));
+        $this->assertSame('Key: water', trim($rows[0]['questions'][0]['graderinfo']));
+        $this->assertStringContainsString('My essay', $rows[0]['questions'][0]['response']);
     }
 
     /**
