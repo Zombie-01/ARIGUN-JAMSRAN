@@ -567,6 +567,7 @@ class external extends external_api {
             'username' => new external_value(PARAM_RAW, 'Username, empty when not visible to the caller'),
             'email' => new external_value(PARAM_RAW, 'Email, empty when not visible to the caller'),
             'timefinish' => new external_value(PARAM_INT, 'Attempt finish time'),
+            'timestart' => new external_value(PARAM_INT, 'Attempt start time', VALUE_DEFAULT, 0),
             'grade' => new external_value(
                 PARAM_FLOAT,
                 'Attempt grade as a percentage, null while a question still needs grading',
@@ -590,7 +591,7 @@ class external extends external_api {
                 'qtype' => new external_value(PARAM_ALPHANUMEXT, 'Question type', VALUE_DEFAULT, ''),
                 'questiontext' => new external_value(PARAM_RAW, 'Question text as plain text, hand-graded questions only', VALUE_DEFAULT, ''),
                 'graderinfo' => new external_value(PARAM_RAW, 'Information for graders (essay), plain text', VALUE_DEFAULT, ''),
-                'response' => new external_value(PARAM_RAW, 'Student response as plain text, hand-graded questions only', VALUE_DEFAULT, ''),
+                'response' => new external_value(PARAM_RAW, 'Student response as plain text (cut to 300 characters except for hand-graded questions)', VALUE_DEFAULT, ''),
             ])),
             // ARIGUN Window Guard (quizaccess_privateexam), when installed: leaving the exam window.
             'leftcount' => new external_value(PARAM_INT, 'Times the student left the exam window (0 without the guard)'),
@@ -711,6 +712,9 @@ class external extends external_api {
                         $row['graderinfo'] = content_to_text($question->graderinfo, $question->graderinfoformat ?? FORMAT_HTML);
                     }
                     $row['response'] = (string)$qa->get_response_summary();
+                } else {
+                    // Every answer, so the external system can spot identical wrong answers and AI trap phrases.
+                    $row['response'] = core_text::substr((string)$qa->get_response_summary(), 0, 300);
                 }
                 $questions[] = $row;
             }
@@ -723,6 +727,7 @@ class external extends external_api {
                 'username' => $user && in_array('username', $identity) ? (string)$user->username : '',
                 'email' => $user && in_array('email', $identity) ? (string)$user->email : '',
                 'timefinish' => (int)$attempt->timefinish,
+                'timestart' => (int)$attempt->timestart,
                 // Null, not 0, while a question (for example an essay) still needs grading.
                 'grade' => $attempt->sumgrades === null ? null
                     : ($sumgrades > 0 ? round(100 * $attempt->sumgrades / $sumgrades, 4) : 0.0),
