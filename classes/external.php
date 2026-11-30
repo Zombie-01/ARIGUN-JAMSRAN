@@ -714,7 +714,7 @@ class external extends external_api {
                     $row['response'] = (string)$qa->get_response_summary();
                 } else {
                     // Every answer, so the external system can spot identical wrong answers and AI trap phrases.
-                    $row['response'] = core_text::substr((string)$qa->get_response_summary(), 0, 300);
+                    $row['response'] = \core_text::substr((string)$qa->get_response_summary(), 0, 300);
                 }
                 $questions[] = $row;
             }
